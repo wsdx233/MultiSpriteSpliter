@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MultiSpritSpliter</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #1a1c20;
+            --sidebar-bg: #25282e;
+            --main-bg: #1e2024;
+            --text-color: #e0e0e0;
+            --accent-color: #00aaff;
+            --accent-hover-color: #33bbff;
+            --border-color: #444;
+            --success-color: #28a745;
+            --danger-color: #dc3545;
+            --disabled-color: #555;
+            --input-bg: #333;
+            --info-text-color: #aaa;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-size: 14px;
+            overflow: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 300px;
+            background-color: var(--sidebar-bg);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            border-right: 1px solid var(--border-color);
+            user-select: none;
+        }
+
+        .sidebar h1 {
+            font-size: 20px;
+            margin-bottom: 20px;
+            color: var(--accent-color);
+            text-align: center;
+        }
+
+        .control-group {
+            margin-bottom: 25px;
+        }
+
+        .control-group h2 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 5px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        
+        .label-switch {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .btn, input[type="file"]::file-selector-button {
+            display: block;
+            width: 100%;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            background-color: var(--accent-color);
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            text-align: center;
+            transition: background-color 0.2s;
+        }
+
+        .btn:hover, input[type="file"]::file-selector-button:hover {
+            background-color: var(--accent-hover-color);
+        }
+        
+        .btn.disabled, .btn:disabled {
+            background-color: var(--disabled-color);
+            cursor: not-allowed;
+        }
+        
+        .btn.danger { background-color: var(--danger-color); }
+        .btn.success { background-color: var(--success-color); }
+
+        input[type="file"] { color: var(--text-color); }
+        input[type="text"] {
+            width: 100%; padding: 8px; background-color: var(--input-bg);
+            border: 1px solid var(--border-color); color: var(--text-color); border-radius: 4px;
+        }
+
+        .tool-selector { display: flex; gap: 10px; margin-bottom: 10px; }
+        .tool-selector .tool-btn {
+            flex: 1; padding: 8px; background-color: var(--input-bg);
+            border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s;
+            display: flex; align-items: center; justify-content: center; gap: 5px;
+            color: gray;
+        }
+        .tool-selector .tool-btn.active {
+            background-color: var(--accent-color); border-color: var(--accent-hover-color); color: white;
+        }
+        .tool-btn svg { width: 16px; height: 16px; fill: currentColor; }
+        
+        .color-preview { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+        #color-swatch { width: 30px; height: 30px; border: 1px solid var(--border-color); border-radius: 4px; background-color: transparent; }
+        #color-value { font-family: monospace; }
+        
+        #frames-list { list-style: none; max-height: 200px; overflow-y: auto; background-color: var(--input-bg); border: 1px solid var(--border-color); border-radius: 4px; padding: 5px; position: relative; }
+        #frames-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid var(--border-color); cursor: grab; }
+        #frames-list li:hover { background-color: #444952; }
+        #frames-list li.selected { background-color: var(--accent-color); color: white; }
+        #frames-list li:last-child { border-bottom: none; }
+        #frames-list li.dragging { opacity: 0.5; background-color: #555; }
+        #frames-list li.drag-over { border-top: 2px solid var(--accent-color); }
+
+        .delete-frame-btn { background: none; border: none; color: var(--danger-color); cursor: pointer; font-weight: bold; font-size: 16px; }
+        #frames-list li.selected .delete-frame-btn { color: white; }
+
+        .info-panel {
+            background-color: var(--input-bg);
+            border: 1px solid var(--border-color);
+            padding: 10px; border-radius: 4px;
+            font-family: monospace;
+            font-size: 13px;
+            color: var(--info-text-color);
+        }
+        .info-panel span { color: var(--text-color); display: inline-block; min-width: 60px; }
+
+        .main-content {
+            flex-grow: 1;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: var(--main-bg);
+            overflow: hidden;
+        }
+
+        #canvas-container {
+            position: relative;
+            width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(45deg, #2a2c30 25%, transparent 25%), 
+                linear-gradient(-45deg, #2a2c30 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #2a2c30 75%), 
+                linear-gradient(-45deg, transparent 75%, #2a2c30 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        #main-canvas { display: block; }
+        #placeholder {
+            color: #888; font-size: 1.5em; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        #frame-preview {
+            position: absolute;
+            display: none;
+            border: 2px solid var(--accent-color);
+            background-color: var(--sidebar-bg);
+            padding: 5px;
+            border-radius: 4px;
+            pointer-events: none;
+            z-index: 1000;
+        }
+        #frame-preview img {
+            display: block;
+            max-width: 150px;
+            max-height: 150px;
+            image-rendering: pixelated;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <aside class="sidebar">
+        
+            <h1><svg xmlns="http://www.w3.org/2000/svg" height="64px" viewBox="0 -960 960 960" width="64px" fill="#ffffff"><path d="M510-280h250v-400H510v400Zm-310 0h250v-400H200v400Zm-60 120q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm680-580H140v520h680v-520Zm-680 0v520-520Z"/></svg><br>MultiSpritSpliter<br>精灵图拆分工具</h1>
+
+            <div class="control-group">
+                <h2>加载图片Load Sprite</h2>
+                <input type="file" id="image-loader" accept="image/*">
+            </div>
+
+            <div class="control-group">
+                <h2>工具 Tools</h2>
+                <div class="tool-selector">
+                    <button class="tool-btn active" data-tool="select">
+                        <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#000000"><path d="M200-200v80q-33 0-56.5-23.5T120-200h80Zm-80-80v-80h80v80h-80Zm0-160v-80h80v80h-80Zm0-160v-80h80v80h-80Zm80-160h-80q0-33 23.5-56.5T200-840v80Zm80 640v-80h80v80h-80Zm0-640v-80h80v80h-80Zm160 640v-80h80v80h-80Zm0-640v-80h80v80h-80Zm160 640v-80h80v80h-80Zm0-640v-80h80v80h-80Zm160 560h80q0 33-23.5 56.5T760-120v-80Zm0-80v-80h80v80h-80Zm0-160v-80h80v80h-80Zm0-160v-80h80v80h-80Zm0-160v-80q33 0 56.5 23.5T840-760h-80Z"/></svg>
+                        框选Select
+                    </button>
+                    <button class="tool-btn" data-tool="adjust">
+                        <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#000000"><path d="M120-120v-240h80v104l124-124 56 56-124 124h104v80H120Zm480 0v-80h104L580-324l56-56 124 124v-104h80v240H600ZM324-580 200-704v104h-80v-240h240v80H256l124 124-56 56Zm312 0-56-56 124-124H600v-80h240v240h-80v-104L636-580ZM480-400q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Z"/></svg>
+                        调整Adjust
+                    </button>
+                    <button class="tool-btn" data-tool="eyedropper">
+                        
+                        <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#000000"><path d="M120-120v-190l358-358-58-56 58-56 76 76 124-124q5-5 12.5-8t15.5-3q8 0 15 3t13 8l94 94q5 6 8 13t3 15q0 8-3 15.5t-8 12.5L705-555l76 78-57 57-56-58-358 358H120Zm80-80h78l332-334-76-76-334 332v78Zm447-410 96-96-37-37-96 96 37 37Zm0 0-37-37 37 37Z"/></svg>
+                        吸管Pick
+                    </button>
+                </div>
+                <!-- MODIFIED: Changed snap-toggle to color-snap-toggle and updated label -->
+                <label class="label-switch">
+                    <input type="checkbox" id="color-snap-toggle">
+                    颜色边缘吸附 Fit With Color
+                </label>
+                <div class="info-panel">
+                    <div>坐标 (X,Y): <span id="info-coords">N/A</span></div>
+                    <div>尺寸 (W,H): <span id="info-size">N/A</span></div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h2>抠图背景色 Clean Bg</h2>
+                <div class="color-preview">
+                    <div id="color-swatch"></div>
+                    <span id="color-value">未选择</span>
+                </div>
+                <button id="clear-color-btn" class="btn danger" style="margin-top: 10px; font-size: 12px; padding: 5px;">清除背景色</button>
+            </div>
+
+            <div class="control-group">
+                <h2>帧列表 Frames</h2>
+                <ul id="frames-list"></ul>
+            </div>
+            
+            <div class="control-group">
+                <h2>导出设置 Export</h2>
+                <label for="filename-prefix">文件名前缀prefix</label>
+                <input type="text" id="filename-prefix" value="frame_">
+            </div>
+
+            <button id="export-btn" class="btn success" disabled>导出Export [ZIP]</button>
+
+        </aside>
+        <main class="main-content">
+            <div id="canvas-container">
+                <canvas id="main-canvas"></canvas>
+                <div id="placeholder">请先加载一张精灵图<br>Load a sprite image first.</div>
+            </div>
+        </main>
+    </div>
+    
+    <div id="frame-preview"><img id="frame-preview-img" src="" alt="Frame Preview"></div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // DOM Elements
+        const imageLoader = document.getElementById('image-loader');
+        const canvasContainer = document.getElementById('canvas-container');
+        const canvas = document.getElementById('main-canvas');
+        const ctx = canvas.getContext('2d');
+        const placeholder = document.getElementById('placeholder');
+        const toolBtns = document.querySelectorAll('.tool-btn');
+        const colorSwatch = document.getElementById('color-swatch');
+        const colorValue = document.getElementById('color-value');
+        const clearColorBtn = document.getElementById('clear-color-btn');
+        const framesList = document.getElementById('frames-list');
+        const exportBtn = document.getElementById('export-btn');
+        const filenamePrefixInput = document.getElementById('filename-prefix');
+        const infoCoords = document.getElementById('info-coords');
+        const infoSize = document.getElementById('info-size');
+        // REMOVED: snapToggle is no longer needed as a variable
+        const framePreview = document.getElementById('frame-preview');
+        const framePreviewImg = document.getElementById('frame-preview-img');
+        
+        // App State
+        let image = null, originalImageData = null;
+        let rectangles = [];
+        let isDrawing = false, isPanning = false, isAdjusting = false;
+        let startPoint = { x: 0, y: 0 };
+        let currentRect = null;
+        let activeTool = 'select';
+        let backgroundColor = null;
+        let transform = { x: 0, y: 0, scale: 1 };
+        let panStart = { x: 0, y: 0 };
+        let mousePos = { x: 0, y: 0 };
+        let isMouseOverCanvas = false;
+        let selectedRectIndex = -1;
+        let adjustHandle = null;
+        const HANDLE_SIZE = 8;
+        
+        // --- Initialization ---
+        function initCanvasSize() {
+            canvas.width = canvasContainer.clientWidth;
+            canvas.height = canvasContainer.clientHeight;
+            redraw();
+        }
+        window.addEventListener('resize', initCanvasSize);
+        initCanvasSize();
+
+        // --- Event Listeners ---
+        imageLoader.addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = event => {
+                image = new Image();
+                image.onload = () => {
+                    resetState();
+                    const offscreenCanvas = document.createElement('canvas');
+                    offscreenCanvas.width = image.width;
+                    offscreenCanvas.height = image.height;
+                    const offscreenCtx = offscreenCanvas.getContext('2d');
+                    offscreenCtx.drawImage(image, 0, 0);
+                    originalImageData = offscreenCtx.getImageData(0, 0, image.width, image.height);
+                    
+                    const scaleX = canvas.width / image.width;
+                    const scaleY = canvas.height / image.height;
+                    transform.scale = Math.min(scaleX, scaleY, 1) * 0.9;
+                    transform.x = (canvas.width - image.width * transform.scale) / 2;
+                    transform.y = (canvas.height - image.height * transform.scale) / 2;
+                    
+                    placeholder.style.display = 'none';
+                    redraw();
+                };
+                image.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        toolBtns.forEach(btn => btn.addEventListener('click', () => setActiveTool(btn.dataset.tool)));
+        clearColorBtn.addEventListener('click', clearBackgroundColor);
+        exportBtn.addEventListener('click', exportFrames);
+
+        canvasContainer.addEventListener('mouseenter', () => isMouseOverCanvas = true);
+        canvasContainer.addEventListener('mouseleave', () => {
+            isMouseOverCanvas = false;
+            infoCoords.textContent = 'N/A';
+            redraw();
+        });
+
+        canvasContainer.addEventListener('wheel', e => {
+            if (!image) return;
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const zoomFactor = 1.1;
+            const newScale = e.deltaY < 0 ? transform.scale * zoomFactor : transform.scale / zoomFactor;
+            const worldX = (mouseX - transform.x) / transform.scale;
+            const worldY = (mouseY - transform.y) / transform.scale;
+            
+            transform.scale = Math.max(0.1, Math.min(64, newScale));
+            transform.x = mouseX - worldX * transform.scale;
+            transform.y = mouseY - worldY * transform.scale;
+            redraw();
+        });
+
+        canvasContainer.addEventListener('mousedown', e => {
+            if (!image) return;
+            
+            const rawWorldPos = getTransformedMousePos(e);
+            startPoint = getSnappedPosition(rawWorldPos);
+            
+            if (e.button === 1) { // Middle mouse button for panning
+                isPanning = true;
+                panStart = { x: e.clientX, y: e.clientY };
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
+            const worldPos = startPoint;
+            switch(activeTool) {
+                case 'select':
+                    isDrawing = true;
+                    selectedRectIndex = -1;
+                    updateFramesList();
+                    break;
+                case 'adjust':
+                    isAdjusting = true;
+                    selectedRectIndex = -1;
+                    adjustHandle = null;
+                    // Use raw position for handle detection for a smoother feel
+                    for(let i = rectangles.length - 1; i >= 0; i--) {
+                        const handle = getAdjustHandle(rectangles[i], rawWorldPos);
+                        if (handle) {
+                            selectedRectIndex = i;
+                            adjustHandle = handle;
+                            isAdjusting = true;
+                            break;
+                        }
+                    }
+                    updateFramesList();
+                    break;
+                case 'eyedropper':
+                    pickColor(worldPos);
+                    break;
+            }
+        });
+
+        canvasContainer.addEventListener('mousemove', e => {
+            if (!image) return;
+            mousePos = getMousePos(e);
+            const rawWorldPos = getTransformedMousePos(e);
+            
+            if (isPanning) {
+                const dx = e.clientX - panStart.x;
+                const dy = e.clientY - panStart.y;
+                transform.x += dx;
+                transform.y += dy;
+                panStart = { x: e.clientX, y: e.clientY };
+            } else {
+                updateInfoPanel(rawWorldPos);
+                updateCursor(rawWorldPos);
+                
+                const worldPos = getSnappedPosition(rawWorldPos);
+
+                if (isDrawing) {
+                    const endPoint = worldPos;
+                    const x = Math.min(startPoint.x, endPoint.x);
+                    const y = Math.min(startPoint.y, endPoint.y);
+                    const width = Math.abs(startPoint.x - endPoint.x);
+                    const height = Math.abs(startPoint.y - endPoint.y);
+                    currentRect = { x, y, width, height };
+                    infoSize.textContent = `${width} x ${height}`;
+                } else if (isAdjusting && selectedRectIndex !== -1) {
+                    adjustRectangle(worldPos);
+                }
+            }
+            redraw();
+        });
+
+        canvasContainer.addEventListener('mouseup', e => {
+            if (e.button === 1) {
+                isPanning = false;
+                updateCursor(getTransformedMousePos(e));
+                return;
+            }
+
+            if (isDrawing) {
+                isDrawing = false;
+                if (currentRect && currentRect.width > 0 && currentRect.height > 0) {
+                    rectangles.push(currentRect);
+                    selectedRectIndex = rectangles.length - 1;
+                    updateFramesList();
+                }
+                currentRect = null;
+                infoSize.textContent = 'N/A';
+            }
+            if (isAdjusting) {
+                isAdjusting = false;
+                adjustHandle = null;
+                if (selectedRectIndex !== -1) {
+                    const rect = rectangles[selectedRectIndex];
+                    // Final rounding to ensure integer values after adjustment
+                    rect.x = Math.round(rect.x);
+                    rect.y = Math.round(rect.y);
+                    rect.width = Math.round(rect.width);
+                    rect.height = Math.round(rect.height);
+
+                    if (rect.width < 0) {
+                        rect.x += rect.width;
+                        rect.width *= -1;
+                    }
+                    if (rect.height < 0) {
+                        rect.y += rect.height;
+                        rect.height *= -1;
+                    }
+                }
+                updateFramesList();
+            }
+            redraw();
+        });
+
+        // --- Frames List Event Listeners (No changes here) ---
+        framesList.addEventListener('click', e => {
+            const li = e.target.closest('li');
+            if (!li) return;
+            const index = parseInt(li.dataset.index, 10);
+            
+            if (e.target.classList.contains('delete-frame-btn')) {
+                rectangles.splice(index, 1);
+                if(selectedRectIndex === index) selectedRectIndex = -1;
+                else if (selectedRectIndex > index) selectedRectIndex--;
+            } else {
+                selectedRectIndex = index;
+                setActiveTool('adjust');
+            }
+            updateFramesList();
+            redraw();
+        });
+        
+        let draggedIndex = null;
+        framesList.addEventListener('dragstart', e => {
+            const li = e.target.closest('li');
+            if (!li) return;
+            draggedIndex = parseInt(li.dataset.index, 10);
+            e.dataTransfer.effectAllowed = 'move';
+            setTimeout(() => li.classList.add('dragging'), 0);
+        });
+        framesList.addEventListener('dragend', e => {
+            const li = e.target.closest('li');
+            if(li) li.classList.remove('dragging');
+            draggedIndex = null;
+        });
+        framesList.addEventListener('dragover', e => {
+            e.preventDefault();
+            const targetLi = e.target.closest('li');
+            if (!targetLi || parseInt(targetLi.dataset.index, 10) === draggedIndex) return;
+            document.querySelectorAll('#frames-list li').forEach(el => el.classList.remove('drag-over'));
+            targetLi.classList.add('drag-over');
+        });
+        framesList.addEventListener('dragleave', e => {
+            const li = e.target.closest('li');
+            if(li) li.classList.remove('drag-over');
+        });
+        framesList.addEventListener('drop', e => {
+            e.preventDefault();
+            document.querySelectorAll('#frames-list li').forEach(el => el.classList.remove('drag-over', 'dragging'));
+            const targetLi = e.target.closest('li');
+            if (!targetLi || draggedIndex === null) return;
+            
+            const targetIndex = parseInt(targetLi.dataset.index, 10);
+            const draggedItem = rectangles.splice(draggedIndex, 1)[0];
+            rectangles.splice(targetIndex, 0, draggedItem);
+            
+            selectedRectIndex = targetIndex;
+            updateFramesList();
+            redraw();
+        });
+
+        framesList.addEventListener('mouseover', e => {
+            const li = e.target.closest('li');
+            if (!li || !originalImageData) return;
+            
+            const index = parseInt(li.dataset.index, 10);
+            const rect = rectangles[index];
+            if (rect.width <= 0 || rect.height <= 0) return;
+            
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = rect.width;
+            tempCanvas.height = rect.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.putImageData(originalImageData, -rect.x, -rect.y);
+
+            framePreviewImg.src = tempCanvas.toDataURL();
+            framePreview.style.display = 'block';
+        });
+        document.addEventListener('mousemove', e => {
+            if (framePreview.style.display === 'block') {
+                framePreview.style.left = `${e.clientX + 15}px`;
+                framePreview.style.top = `${e.clientY + 15}px`;
+            }
+        });
+        framesList.addEventListener('mouseout', () => {
+            framePreview.style.display = 'none';
+        });
+        
+        // --- Core Functions ---
+        function resetState() {
+            rectangles = [];
+            backgroundColor = null;
+            currentRect = null;
+            selectedRectIndex = -1;
+            transform = { x: 0, y: 0, scale: 1 };
+            updateFramesList();
+            clearBackgroundColor();
+        }
+
+        function setActiveTool(tool) {
+            activeTool = tool;
+            toolBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.tool === tool));
+            if (tool !== 'adjust') {
+                selectedRectIndex = -1;
+                updateFramesList();
+                redraw();
+            }
+        }
+        
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        }
+        
+        function getTransformedMousePos(e) {
+            const domPos = getMousePos(e);
+            return {
+                x: (domPos.x - transform.x) / transform.scale,
+                y: (domPos.y - transform.y) / transform.scale,
+            };
+        }
+
+        function redraw() {
+            ctx.save();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.setTransform(transform.scale, 0, 0, transform.scale, transform.x, transform.y);
+
+            if (image) {
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(image, 0, 0);
+
+                if (transform.scale > 15) {
+                    drawPixelGrid();
+                }
+
+                rectangles.forEach((rect, index) => {
+                    const isSelected = (index === selectedRectIndex && activeTool === 'adjust');
+                    ctx.strokeStyle = isSelected ? 'rgba(255, 165, 0, 1)' : 'rgba(0, 255, 0, 0.7)';
+                    ctx.fillStyle = isSelected ? 'rgba(255, 165, 0, 0.3)' : 'rgba(0, 255, 0, 0.2)';
+                    ctx.lineWidth = isSelected ? 2 / transform.scale : 1 / transform.scale;
+                    ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+                    ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+                    
+                    if (isSelected) drawAdjustHandles(rect);
+                });
+
+                if (isDrawing && currentRect) {
+                    ctx.strokeStyle = 'rgba(255, 255, 0, 0.9)';
+                    ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+                    ctx.lineWidth = 1.5 / transform.scale;
+                    ctx.strokeRect(currentRect.x, currentRect.y, currentRect.width, currentRect.height);
+                }
+            }
+            ctx.restore();
+            
+            if (isMouseOverCanvas && image) {
+                ctx.strokeStyle = 'rgba(255, 0, 0, 0.7)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(mousePos.x, 0); ctx.lineTo(mousePos.x, canvas.height);
+                ctx.moveTo(0, mousePos.y); ctx.lineTo(canvas.width, mousePos.y);
+                ctx.stroke();
+            }
+        }
+        
+        function drawPixelGrid() {
+            const screenLeft = -transform.x / transform.scale;
+            const screenTop = -transform.y / transform.scale;
+            const screenRight = (canvas.width - transform.x) / transform.scale;
+            const screenBottom = (canvas.height - transform.y) / transform.scale;
+
+            const startX = Math.max(0, Math.floor(screenLeft));
+            const startY = Math.max(0, Math.floor(screenTop));
+            const endX = Math.min(image.width, Math.ceil(screenRight));
+            const endY = Math.min(image.height, Math.ceil(screenBottom));
+
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.lineWidth = 1 / transform.scale;
+
+            for (let x = startX; x <= endX; x++) {
+                ctx.moveTo(x, startY);
+                ctx.lineTo(x, endY);
+            }
+            for (let y = startY; y <= endY; y++) {
+                ctx.moveTo(startX, y);
+                ctx.lineTo(endX, y);
+            }
+            ctx.stroke();
+        }
+
+        function drawAdjustHandles(rect) {
+            const handleSize = HANDLE_SIZE / transform.scale;
+            ctx.fillStyle = 'rgba(255, 165, 0, 1)';
+            const handles = [
+                {x: rect.x, y: rect.y}, {x: rect.x + rect.width / 2, y: rect.y}, {x: rect.x + rect.width, y: rect.y},
+                {x: rect.x, y: rect.y + rect.height / 2}, {x: rect.x + rect.width, y: rect.y + rect.height/2},
+                {x: rect.x, y: rect.y + rect.height}, {x: rect.x + rect.width / 2, y: rect.y + rect.height}, {x: rect.x + rect.width, y: rect.y + rect.height}
+            ];
+            handles.forEach(h => {
+                ctx.fillRect(h.x - handleSize / 2, h.y - handleSize / 2, handleSize, handleSize);
+            });
+        }
+        
+        function updateFramesList() {
+            framesList.innerHTML = '';
+            if (rectangles.length === 0) {
+                framesList.innerHTML = '<li>尚未选择任何帧</li>';
+            } else {
+                rectangles.forEach((rect, index) => {
+                    const li = document.createElement('li');
+                    li.dataset.index = index;
+                    li.draggable = true;
+                    if (index === selectedRectIndex) li.classList.add('selected');
+                    li.innerHTML = `
+                        <span>帧 ${index + 1}: [${Math.round(rect.width)}x${Math.round(rect.height)}]</span>
+                        <button class="delete-frame-btn" data-index="${index}">&times;</button>
+                    `;
+                    framesList.appendChild(li);
+                });
+            }
+            exportBtn.disabled = rectangles.length === 0;
+        }
+
+        function updateInfoPanel(worldPos) {
+            infoCoords.textContent = `${Math.floor(worldPos.x)}, ${Math.floor(worldPos.y)}`;
+        }
+
+        function pickColor(pos) {
+            const x = Math.floor(pos.x);
+            const y = Math.floor(pos.y);
+            if (x < 0 || y < 0 || x >= image.width || y >= image.height) return;
+            
+            const i = (y * image.width + x) * 4;
+            const data = originalImageData.data;
+            backgroundColor = { r: data[i], g: data[i+1], b: data[i+2] };
+            
+            const { r, g, b } = backgroundColor;
+            const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+            colorSwatch.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+            colorValue.textContent = hex.toUpperCase();
+        }
+
+        function clearBackgroundColor() {
+            backgroundColor = null;
+            colorSwatch.style.backgroundColor = 'transparent';
+            colorValue.textContent = '未选择';
+        }
+
+        function getAdjustHandle(rect, pos) {
+            const handleSize = HANDLE_SIZE / transform.scale;
+            const halfHandle = handleSize / 2;
+            
+            if (Math.abs(pos.x - rect.x) < halfHandle && Math.abs(pos.y - rect.y) < halfHandle) return 'top-left';
+            if (Math.abs(pos.x - (rect.x + rect.width)) < halfHandle && Math.abs(pos.y - rect.y) < halfHandle) return 'top-right';
+            if (Math.abs(pos.x - rect.x) < halfHandle && Math.abs(pos.y - (rect.y + rect.height)) < halfHandle) return 'bottom-left';
+            if (Math.abs(pos.x - (rect.x + rect.width)) < halfHandle && Math.abs(pos.y - (rect.y + rect.height)) < halfHandle) return 'bottom-right';
+            if (Math.abs(pos.x - rect.x) < halfHandle && pos.y > rect.y && pos.y < rect.y + rect.height) return 'left';
+            if (Math.abs(pos.x - (rect.x + rect.width)) < halfHandle && pos.y > rect.y && pos.y < rect.y + rect.height) return 'right';
+            if (Math.abs(pos.y - rect.y) < halfHandle && pos.x > rect.x && pos.x < rect.x + rect.width) return 'top';
+            if (Math.abs(pos.y - (rect.y + rect.height)) < halfHandle && pos.x > rect.x && pos.x < rect.x + rect.width) return 'bottom';
+            if (pos.x > rect.x && pos.x < rect.x + rect.width && pos.y > rect.y && pos.y < rect.y + rect.height) return 'move';
+            
+            return null;
+        }
+
+        function updateCursor(worldPos) {
+            let cursor = 'default';
+            if (activeTool === 'select') cursor = 'crosshair';
+            else if (activeTool === 'eyedropper') cursor = 'copy';
+            else if (activeTool === 'adjust') {
+                if (isAdjusting) return;
+                for(let i = 0; i < rectangles.length; i++) {
+                    const handle = getAdjustHandle(rectangles[i], worldPos);
+                    if (handle) {
+                        switch(handle) {
+                            case 'move': cursor = 'move'; break;
+                            case 'top-left': case 'bottom-right': cursor = 'nwse-resize'; break;
+                            case 'top-right': case 'bottom-left': cursor = 'nesw-resize'; break;
+                            case 'top': case 'bottom': cursor = 'ns-resize'; break;
+                            case 'left': case 'right': cursor = 'ew-resize'; break;
+                        }
+                        break;
+                    }
+                }
+                if (cursor === 'default') cursor = 'crosshair';
+            }
+            canvas.style.cursor = cursor;
+        }
+
+        function adjustRectangle(pos) {
+            const rect = rectangles[selectedRectIndex];
+            const dx = pos.x - startPoint.x;
+            const dy = pos.y - startPoint.y;
+
+            switch(adjustHandle) {
+                case 'move': rect.x += dx; rect.y += dy; break;
+                case 'top-left': rect.x += dx; rect.y += dy; rect.width -= dx; rect.height -= dy; break;
+                case 'top-right': rect.y += dy; rect.width += dx; rect.height -= dy; break;
+                case 'bottom-left': rect.x += dx; rect.width -= dx; rect.height += dy; break;
+                case 'bottom-right': rect.width += dx; rect.height += dy; break;
+                case 'top': rect.y += dy; rect.height -= dy; break;
+                case 'bottom': rect.height += dy; break;
+                case 'left': rect.x += dx; rect.width -= dx; break;
+                case 'right': rect.width += dx; break;
+            }
+
+            startPoint = pos;
+            infoSize.textContent = `${Math.round(rect.width)} x ${Math.round(rect.height)}`;
+        }
+        
+        // --- MODIFIED: Snapping Logic ---
+        /**
+         * Snaps world coordinates. Always snaps to the nearest pixel.
+         * If "Color Edge Snapping" is enabled, it will further try to snap to the nearest color boundary.
+         * @param {{x: number, y: number}} worldPos - The original position in image coordinates.
+         * @returns {{x: number, y: number}} - The snapped position.
+         */
+        function getSnappedPosition(worldPos) {
+            // Default behavior: snap to the nearest integer coordinate (pixel corner).
+            const pixelSnappedPos = {
+                x: Math.round(worldPos.x),
+                y: Math.round(worldPos.y)
+            };
+
+            const colorSnapToggle = document.getElementById('color-snap-toggle');
+            if (!colorSnapToggle.checked || !originalImageData) {
+                return pixelSnappedPos;
+            }
+
+            // --- Color Edge Snapping Logic ---
+            const searchRadius = 8; // How many pixels to look around the cursor.
+            const snapThreshold = 6; // Max distance from cursor to an edge to trigger the snap.
+
+            const floorX = Math.floor(worldPos.x);
+            const floorY = Math.floor(worldPos.y);
+
+            function getPixelColor(x, y) {
+                if (x < 0 || y < 0 || x >= image.width || y >= image.height) return null;
+                const i = (y * image.width + x) * 4;
+                const d = originalImageData.data;
+                // Treat transparent/semi-transparent pixels as a single unique color.
+                return d[i + 3] < 128 ? 'transparent' : `${d[i]},${d[i+1]},${d[i+2]}`;
+            }
+
+            // --- Find Horizontal Edge ---
+            let bestSnapX = pixelSnappedPos.x;
+            let minXDist = snapThreshold; // Start with max distance
+
+            const yForScan = Math.min(Math.max(0, floorY), image.height - 1);
+            
+            for (let i = 0; i < searchRadius; i++) {
+                // Scan right
+                const xr = floorX + i;
+                if (getPixelColor(xr, yForScan) !== getPixelColor(xr + 1, yForScan)) {
+                    const edgeX = xr + 1;
+                    const dist = Math.abs(worldPos.x - edgeX);
+                    if (dist < minXDist) { minXDist = dist; bestSnapX = edgeX; }
+                }
+
+                // Scan left
+                const xl = floorX - i;
+                if (getPixelColor(xl, yForScan) !== getPixelColor(xl - 1, yForScan)) {
+                    const edgeX = xl;
+                    const dist = Math.abs(worldPos.x - edgeX);
+                    if (dist < minXDist) { minXDist = dist; bestSnapX = edgeX; }
+                }
+            }
+
+            // --- Find Vertical Edge ---
+            let bestSnapY = pixelSnappedPos.y;
+            let minYDist = snapThreshold; // Start with max distance
+
+            const xForScan = Math.min(Math.max(0, floorX), image.width - 1);
+
+            for (let i = 0; i < searchRadius; i++) {
+                // Scan down
+                const yd = floorY + i;
+                if (getPixelColor(xForScan, yd) !== getPixelColor(xForScan, yd + 1)) {
+                    const edgeY = yd + 1;
+                    const dist = Math.abs(worldPos.y - edgeY);
+                    if (dist < minYDist) { minYDist = dist; bestSnapY = edgeY; }
+                }
+
+                // Scan up
+                const yu = floorY - i;
+                if (getPixelColor(xForScan, yu) !== getPixelColor(xForScan, yu - 1)) {
+                    const edgeY = yu;
+                    const dist = Math.abs(worldPos.y - edgeY);
+                    if (dist < minYDist) { minYDist = dist; bestSnapY = edgeY; }
+                }
+            }
+
+            return { x: bestSnapX, y: bestSnapY };
+        }
+
+        async function exportFrames() {
+            if (rectangles.length === 0) return alert('请先框选至少一个精灵帧！');
+            const zip = new JSZip();
+            const prefix = filenamePrefixInput.value || 'frame';
+            const promises = [];
+
+            rectangles.forEach((rect, index) => {
+                const promise = new Promise(resolve => {
+                    const finalRect = {
+                        x: Math.round(rect.x),
+                        y: Math.round(rect.y),
+                        width: Math.round(rect.width),
+                        height: Math.round(rect.height)
+                    };
+                    if (finalRect.width <= 0 || finalRect.height <= 0) return resolve();
+                    
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = finalRect.width;
+                    tempCanvas.height = finalRect.height;
+                    const tempCtx = tempCanvas.getContext('2d');
+                    
+                    const frameData = tempCtx.createImageData(finalRect.width, finalRect.height);
+                    for (let row = 0; row < finalRect.height; row++) {
+                        for (let col = 0; col < finalRect.width; col++) {
+                            const srcX = finalRect.x + col;
+                            const srcY = finalRect.y + row;
+                            if (srcX < 0 || srcX >= image.width || srcY < 0 || srcY >= image.height) continue;
+
+                            const srcIndex = (srcY * image.width + srcX) * 4;
+                            const destIndex = (row * finalRect.width + col) * 4;
+                            
+                            frameData.data.set(originalImageData.data.subarray(srcIndex, srcIndex + 4), destIndex);
+                        }
+                    }
+
+                    if (backgroundColor) {
+                        const data = frameData.data;
+                        for (let i = 0; i < data.length; i += 4) {
+                            if (data[i] === backgroundColor.r && data[i+1] === backgroundColor.g && data[i+2] === backgroundColor.b) {
+                                data[i+3] = 0;
+                            }
+                        }
+                    }
+                    tempCtx.putImageData(frameData, 0, 0);
+
+                    tempCanvas.toBlob(blob => {
+                        zip.file(`${prefix}${index}.png`, blob);
+                        resolve();
+                    }, 'image/png');
+                });
+                promises.push(promise);
+            });
+
+            await Promise.all(promises);
+            zip.generateAsync({ type: "blob" }).then(content => {
+                saveAs(content, "sprites.zip");
+            });
+        }
+    });
+    </script>
+</body>
+</html>
